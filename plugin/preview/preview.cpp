@@ -4,7 +4,9 @@
 //   3. checks saving and reloading (and loading a 0.1.0 project and a 0.2.0 one, and the Lights | Waves choice);
 //   4. checks the MIDI: notes and other messages pass through untouched, the LFOs come out as CC 20-27 / 52-59 on the
 //      chosen channel, the mod wheel and sustain pedal work, bypass adds nothing, and Logic's block size makes no difference;
-//   5. checks Ogdoad Ex in the real plugin: the sixteen outputs, Ex off, the trig chain, CC pulses, notes, both.
+//   5. checks Ogdoad Ex in the real plugin: the sixteen outputs, Ex off, the trig chain, CC pulses, notes, both;
+//   6. 0.2.3 panel look: the title fits its area at every size (measured and in the drawn pixels), every text fits its
+//      place, the controls do not overlap, the 30-times-a-second update is much lighter than drawing the whole panel.
 // Usage: OgdoadPreview <folder for the pictures>
 
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -15,6 +17,7 @@
 #include <iostream>
 #include <map>
 #include <set>
+#include <chrono>
 
 namespace
 {
@@ -137,9 +140,7 @@ int main (int argc, char** argv)
         for (auto& c : controls)
         {
             auto before = snapshot (proc);
-            if (auto* s = dynamic_cast<juce::Slider*> (c.control)) s->setValue (s->getMinimum() + (s->getMaximum() - s->getMinimum()) * 0.83, juce::sendNotificationSync);
-            else if (auto* b = dynamic_cast<juce::ComboBox*> (c.control)) b->setSelectedItemIndex (2, juce::sendNotificationSync);
-            else if (auto* t = dynamic_cast<juce::Button*> (c.control)) t->setToggleState (! t->getToggleState(), juce::sendNotificationSync);
+            OgdoadPanel::operateForCheck (*c.control, 0.83, 2);
             auto after = snapshot (proc);
             int changed = 0; juce::String which;
             for (auto& kv : after) if (kv.second != before[kv.first]) { ++changed; which = kv.first; }
@@ -161,12 +162,26 @@ int main (int argc, char** argv)
         expect (proc.held.load(), "panel sees Hold");
         setParam (proc, "hold", 0.0f);
 
-        // Combo text as drawn.
-        std::vector<juce::ComboBox*> boxes;
-        for (auto& c : ed->controls()) if (auto* b = dynamic_cast<juce::ComboBox*> (c.control)) boxes.push_back (b);
-        expect (boxes.size() == 4 && boxes[0]->getText() == "Mod source: LFO 8" && boxes[1]->getText() == "Drift: low" && boxes[2]->getText() == "16"
-                && boxes[3]->getText() == "Trig out: CC pulse",
-                "menus read 'Mod source: LFO 8', 'Drift: low', '16', 'Trig out: CC pulse'");
+        // What the menus and pills show (the menu texts themselves are unchanged from 0.2.2).
+        {
+            juce::ComboBox* modBox = nullptr; juce::ComboBox* chBox = nullptr; OgdSegments* driftPill = nullptr; OgdSegments* trigPill = nullptr;
+            for (auto& c : ed->controls())
+            {
+                if (c.paramId == "modSource") modBox = dynamic_cast<juce::ComboBox*> (c.control);
+                if (c.paramId == "outChannel") chBox = dynamic_cast<juce::ComboBox*> (c.control);
+                if (c.paramId == "drift") driftPill = dynamic_cast<OgdSegments*> (c.control);
+                if (c.paramId == "trigMode") trigPill = dynamic_cast<OgdSegments*> (c.control);
+            }
+            expect (modBox && chBox && driftPill && trigPill, "menus and pills found");
+            if (modBox && chBox && driftPill && trigPill)
+            {
+                expect (modBox->getText() == "Mod source: LFO 8" && OgdLookAndFeel::comboShownText (*modBox) == "LFO 8", "Mod source menu keeps 'Mod source: LFO 8' and shows LFO 8");
+                expect (chBox->getText() == "16", "channel menu shows 16");
+                expect (driftPill->getLabels().joinIntoString ("|") == "OFF|LOW|MORE" && driftPill->selectedIndex() == 1, "Drift pill: OFF LOW MORE, LOW chosen");
+                expect (trigPill->getLabels().joinIntoString ("|") == "CC PULSE|NOTE|BOTH" && trigPill->selectedIndex() == 0, "Trig out pill: CC PULSE NOTE BOTH, CC PULSE chosen");
+                expect (modBox->getNumItems() == 10 && modBox->getItemText (9) == "Mod source: Mod wheel" && modBox->getItemText (0) == "Mod source: Off", "Mod source menu items unchanged (10, Off first, Mod wheel last)");
+            }
+        }
 
         // Two more pictures: trig 4 switched off with Trig out on Note; and Ex switched off.
         setParam (proc, "trigUse2", 0.0f); setParam (proc, "trigMode", 1.0f);
@@ -179,15 +194,15 @@ int main (int argc, char** argv)
         setParam (proc, "exOn", 1.0f);
 
         // Lights | Waves (0.2.1): starts on Lights, switches, saves, moves no parameter.
-        expect (! ed->isWavesView() && ed->panel.lightsButton.getToggleState() && ! ed->panel.wavesButton.getToggleState(), "window starts in Lights view");
+        expect (! ed->isWavesView() && ed->panel.viewSwitch.getSelected() == 0, "window starts in Lights view");
         const auto beforeView = snapshot (proc);
-        ed->panel.wavesButton.setToggleState (true, juce::sendNotificationSync);   // the same path as a click
-        expect (ed->isWavesView() && ed->panel.wavesButton.getToggleState() && ! ed->panel.lightsButton.getToggleState()
+        ed->panel.viewSwitch.choose (1);   // the same path as a click
+        expect (ed->isWavesView() && ed->panel.viewSwitch.getSelected() == 1
                 && (bool) proc.getValueTreeState().state.getProperty (OgdoadPanel::wavesViewProperty, false),
                 "Waves button shows the waves and keeps the choice in the saved state");
         runBlocks (proc, 0.5, 512);
         snapshotTo (*ed, outDir.getChildFile ("ogdoad-window-waves.png"));
-        ed->panel.lightsButton.setToggleState (true, juce::sendNotificationSync);
+        ed->panel.viewSwitch.choose (0);
         expect (! ed->isWavesView() && ! (bool) proc.getValueTreeState().state.getProperty (OgdoadPanel::wavesViewProperty, false),
                 "Lights button shows the lights again");
         expect (snapshot (proc) == beforeView, "switching the view moves no parameter");
@@ -215,7 +230,7 @@ int main (int argc, char** argv)
             return b;
         };
         auto big = clamp (3000, 3000), small = clamp (100, 100), mid = clamp (1000, 1000);
-        expect (big.getWidth() <= 1560 && big.getHeight() <= 940 && small.getWidth() >= 624 && small.getHeight() >= 376
+        expect (big.getWidth() <= 1560 && big.getHeight() <= 1052 && small.getWidth() >= 624 && small.getHeight() >= 421
                 && std::fabs ((double) mid.getWidth() / mid.getHeight() - ratio) < 0.01 && std::fabs ((double) big.getWidth() / big.getHeight() - ratio) < 0.01,
                 "size limits 80% to 200% and the proportions stay locked");
 
@@ -270,13 +285,13 @@ int main (int argc, char** argv)
         juce::MemoryBlock withView; a.getStateInformation (withView);
         OgdoadProcessor d; d.setStateInformation (withView.getData(), (int) withView.getSize());
         std::unique_ptr<OgdoadEditor> edD (dynamic_cast<OgdoadEditor*> (d.createEditor()));
-        expect (snapshot (a) == snapshot (d) && edD->isWavesView() && edD->panel.wavesButton.getToggleState(),
+        expect (snapshot (a) == snapshot (d) && edD->isWavesView() && edD->panel.viewSwitch.getSelected() == 1,
                 "Waves view is saved and comes back when the project is reloaded");
         auto xml020 = a.getValueTreeState().copyState().createXml();
         xml020->removeAttribute (OgdoadPanel::wavesViewProperty.toString());
         juce::MemoryBlock v020; juce::AudioProcessor::copyXmlToBinary (*xml020, v020);
         d.setStateInformation (v020.getData(), (int) v020.getSize());           // loaded while the window is open
-        expect (! edD->isWavesView() && edD->panel.lightsButton.getToggleState(), "0.2.0 project (no view saved): the open window goes to Lights");
+        expect (! edD->isWavesView() && edD->panel.viewSwitch.getSelected() == 0, "0.2.0 project (no view saved): the open window goes to Lights");
         OgdoadProcessor e; e.setStateInformation (v020.getData(), (int) v020.getSize());
         std::unique_ptr<OgdoadEditor> edE (dynamic_cast<OgdoadEditor*> (e.createEditor()));
         expect (! edE->isWavesView() && snapshot (a) == snapshot (e), "0.2.0 project opens on Lights with all its settings");
@@ -445,6 +460,142 @@ int main (int argc, char** argv)
         all.insert (all.end(), b.begin(), b.end());
         expect (count (all, [] (auto& m) { return m.isNoteOn(); }) == count (all, [] (auto& m) { return m.isNoteOff(); }) && ! all.empty(),
                 "bypassed during a trigger note: the note ends");
+    }
+
+
+    // ---- 6: the 0.2.3 look: title, texts, overlaps, drawing cost --------------------------------------------------
+    {
+        using namespace OgdoadStyle;
+        const float tw = titleWidth();
+        expect (tw > 60.0f && tw <= titleRight - titleLeft, "title width " + juce::String (tw, 1) + " fits the title area (" + juce::String (titleRight - titleLeft, 0) + ")");
+        std::cout << "title \"OGDOAD\": " << juce::String (tw, 1) << " of " << juce::String (titleRight - titleLeft, 0) << " panel units" << std::endl;
+
+        // Every size: the title's gold stays inside its area, nothing bright sits between it and the ornament lines.
+        for (int width : { OgdoadEditor::kMinWidth, OgdoadEditor::kWidth, 1170, OgdoadEditor::kMaxWidth })
+        {
+            OgdoadProcessor proc; proc.prepareToPlay (48000.0, 512);
+            std::unique_ptr<OgdoadEditor> ed (dynamic_cast<OgdoadEditor*> (proc.createEditor()));
+            ed->setSize (width, OgdoadEditor::heightForWidth (width));
+            const float s = (float) width / (float) OgdoadEditor::kWidth;
+            const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            int spill = 0, inside = 0;
+            for (int y = (int) (10 * s); y < (int) (40 * s); ++y)
+            {
+                for (int x = (int) std::ceil (titleLeft * s); x < (int) (titleRight * s); ++x)
+                    if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++inside;
+                for (int x = (int) std::ceil ((ornamentLeftEnd + 1.5f) * s); x < (int) ((titleLeft - 0.5f) * s); ++x)
+                    if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++spill;
+                for (int x = (int) std::ceil ((titleRight + 0.5f) * s); x < (int) ((ornamentRightStart - 1.5f) * s); ++x)
+                    if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++spill;
+            }
+            // and the title is really drawn in its own area (not missing), centred on x = 390
+            int firstX = -1, lastX = -1;
+            for (int x = (int) std::ceil (titleLeft * s); x < (int) (titleRight * s); ++x)
+                for (int y = (int) (10 * s); y < (int) (40 * s); ++y)
+                    if (img.getPixelAt (x, y).getBrightness() > 0.6f) { if (firstX < 0) firstX = x; lastX = x; break; }
+            const double centre = firstX >= 0 ? (firstX + lastX) * 0.5 / s : 0.0;
+            expect (inside > 60 && spill == 0, "size " + juce::String (width) + ": title drawn inside its area (" + juce::String (inside) + " lit pixels inside, " + juce::String (spill) + " outside)");
+            expect (std::fabs (centre - titleCentre) < 6.0, "size " + juce::String (width) + ": title centred (" + juce::String (centre, 1) + " of " + juce::String (titleCentre, 0) + ")");
+        }
+
+        // Every text fits its place.
+        {
+            OgdoadProcessor proc;
+            int tooWide = 0; float tightest = 1.0e9f; juce::String tightestName;
+            const auto items = OgdoadPanel::fitItems();
+            for (const auto& it : items)
+            {
+                if (it.width > it.room) { ++tooWide; std::cout << "FAIL: too wide: " << it.what << " (" << it.width << " of " << it.room << ")" << std::endl; }
+                if (it.room - it.width < tightest) { tightest = it.room - it.width; tightestName = it.what; }
+            }
+            expect (tooWide == 0, juce::String (tooWide) + " texts too wide of " + juce::String ((int) items.size()) + " checked");
+            std::cout << "panel texts: " << items.size() << " checked, tightest fit '" << tightestName << "' with " << juce::String (tightest, 1) << " units to spare" << std::endl;
+        }
+
+        // The real values the panel shows for Rate and Mod fit under their knobs, at the ends of their range.
+        {
+            OgdoadProcessor proc;
+            float widest = 0.0f;
+            for (float x : { 0.0f, 0.1f, 0.25f, 0.5f, 0.75f, 0.9f, 1.0f })
+                if (auto* r = param (proc, "rate")) widest = juce::jmax (widest, textWidth (r->getText (x, 0), 11.0f, false, 0.4f));
+            for (float x : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f })
+                if (auto* m = param (proc, "modAmount")) widest = juce::jmax (widest, textWidth (m->getText (x, 0), 11.0f, false, 0.4f));
+            expect (widest <= 92.0f, "Rate and Mod values fit under their knobs (widest " + juce::String (widest, 1) + " of 92)");
+        }
+
+        // The controls do not overlap each other, every live area is clear of controls, and the live areas lie inside the panel.
+        {
+            OgdoadProcessor proc; proc.prepareToPlay (48000.0, 512);
+            std::unique_ptr<OgdoadEditor> ed (dynamic_cast<OgdoadEditor*> (proc.createEditor()));
+            std::vector<juce::Component*> kids;
+            for (auto* c : ed->panel.getChildren())
+                if (c != &ed->panel.getBackdrop()) kids.push_back (c);
+            int overlaps = 0;
+            for (size_t i = 0; i < kids.size(); ++i)
+                for (size_t j = i + 1; j < kids.size(); ++j)
+                    if (kids[i]->getBounds().intersects (kids[j]->getBounds())) { ++overlaps; std::cout << "FAIL: controls overlap: " << kids[i]->getComponentID() << " / " << kids[j]->getComponentID() << std::endl; }
+            expect (overlaps == 0, "no two controls overlap (" + juce::String ((int) kids.size()) + " controls)");
+            int clash = 0, outside = 0;
+            for (const auto& a : OgdoadPanel::liveAreas())
+            {
+                if (! juce::Rectangle<int> (0, 0, OgdoadPanel::kWidth, OgdoadPanel::kHeight).contains (a)) ++outside;
+                for (auto* k : kids) if (k->getBounds().intersects (a)) { ++clash; std::cout << "FAIL: a live area touches control " << k->getComponentID() << std::endl; }
+            }
+            expect (clash == 0 && outside == 0, "the live areas are clear of the controls and inside the panel");
+            expect (ed->panel.getBackdrop().getCachedComponentImage() != nullptr, "the panel's fixed artwork is stored as a picture");
+        }
+
+        // Drawing cost: the fixed artwork is drawn once into a stored picture, and 30 times a second only the live areas are
+        // redrawn. Measured against drawing the whole panel every time (what an unstored panel would do), lanes moving.
+        for (int width : { OgdoadEditor::kWidth, OgdoadEditor::kMaxWidth })
+        {
+            OgdoadProcessor proc; proc.prepareToPlay (48000.0, 512);
+            setParam (proc, "modAmount", 0.3f);
+            runBlocks (proc, 3.3, 512);
+            std::unique_ptr<OgdoadEditor> ed (dynamic_cast<OgdoadEditor*> (proc.createEditor()));
+            ed->setSize (width, OgdoadEditor::heightForWidth (width));
+            const float s = (float) width / (float) OgdoadEditor::kWidth;
+            juce::Image img (juce::Image::ARGB, ed->getWidth(), ed->getHeight(), true);
+            juce::RectangleList<int> live;
+            for (const auto& a : OgdoadPanel::liveAreas())
+                live.add (a.toFloat().transformedBy (juce::AffineTransform::scale (s)).getSmallestIntegerContainer());
+            auto timeIt = [&] (bool liveOnly, int n)
+            {
+                const auto t0 = std::chrono::steady_clock::now();
+                for (int i = 0; i < n; ++i)
+                {
+                    juce::Graphics g (img);
+                    if (liveOnly) g.reduceClipRegion (live);
+                    ed->paintEntireComponent (g, true);
+                }
+                return std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - t0).count() / n;
+            };
+            auto& backdrop = ed->panel.getBackdrop();
+            backdrop.setBufferedToImage (false);
+            timeIt (false, 3);
+            const double whole = timeIt (false, 20);
+            backdrop.setBufferedToImage (true);
+            timeIt (true, 3);
+            const double tick = timeIt (true, 60);
+            ed->panel.viewSwitch.choose (1);                     // Waves: the traces cost more
+            timeIt (true, 3);
+            const double tickWaves = timeIt (true, 60);
+            std::cout << "drawing at " << juce::String ((int) (s * 100.0f)) << "%: live update " << juce::String (tick, 2) << " ms (Waves " << juce::String (tickWaves, 2)
+                      << " ms), whole panel every time " << juce::String (whole, 2) << " ms" << std::endl;
+            expect (tick < 0.6 * whole, "size " + juce::String (width) + ": the live update (" + juce::String (tick, 2) + " ms) is much lighter than drawing the whole panel (" + juce::String (whole, 2) + " ms)");
+            expect (tick < 6.0 && tickWaves < 12.0, "size " + juce::String (width) + ": live update " + juce::String (tick, 2) + " ms, Waves " + juce::String (tickWaves, 2) + " ms (limits 6 and 12 ms; 30 updates a second)");
+        }
+
+        // More pictures of the new look: the Ex switched off, a trigger flashing, Waves at the largest size.
+        {
+            OgdoadProcessor proc; proc.prepareToPlay (48000.0, 512);
+            std::unique_ptr<OgdoadEditor> ed (dynamic_cast<OgdoadEditor*> (proc.createEditor()));
+            runBlocks (proc, 2.1, 512);
+            setParam (proc, "drift", 2.0f); setParam (proc, "hold", 1.0f); setParam (proc, "holdPedal", 1.0f); setParam (proc, "modSource", 9.0f);
+            setParam (proc, "trigUse3", 0.0f); setParam (proc, "trigMode", 2.0f);
+            runBlocks (proc, 0.2, 512);
+            snapshotTo (*ed, outDir.getChildFile ("ogdoad-look-switches-on.png"));
+        }
     }
 
     if (failures == 0) std::cout << "preview checks: " << checks << " checks passed" << std::endl;

@@ -8,7 +8,7 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 endif()
 
-project(Ogdoad VERSION 0.2.2 LANGUAGES C CXX)
+project(Ogdoad VERSION 0.2.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,5 +39,14 @@ if(OGDOAD_BUILD_PLUGIN)
         )
         FetchContent_MakeAvailable(JUCE)
     endif()
+    # The panel's fonts (built into the plugin so it looks and measures the same on every Mac and in the check).
+    juce_add_binary_data(OgdoadFonts
+        HEADER_NAME OgdFontData.h
+        NAMESPACE   OgdFontData
+        SOURCES
+            plugin/Fonts/SpaceGrotesk-Regular.ttf
+            plugin/Fonts/SpaceGrotesk-Medium.ttf
+            plugin/Fonts/Marcellus-Regular.ttf
+    )
     add_subdirectory(plugin)
 endif()

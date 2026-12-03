@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3 (gold sections look; built, waiting for a test in Logic)
+
+- Restyled panel only: black panel, gold hairline frames with their titles set into the line, flow lines showing how the
+  parts connect, cream knob caps in gold range arcs, Marcellus title between two ornament lines, spaced capitals.
+  Amber (up) and blue (down) lights and bars are kept. Sections: Eight LFOs, Speed, Ogdoad Ex (Fold, Max/Min, Steps,
+  Trig chain), MIDI out.
+- The normal window is now 780 x 526 (80% to 200% is 624 x 421 to 1560 x 1052); a saved width still opens correctly.
+- Drift, Trig out and Lights | Waves are now segmented pills; Hold, Pedal, Ex on and In use are lamp buttons.
+  Mod source and Channel stay menus. Nothing is renamed, reordered or re-ranged.
+- Drawing: the fixed artwork is drawn once; only the lights, bars, traces and values redraw 30 times a second.
+- Nothing else changes: the engine, every parameter id, CC and note number, the mapper and its Source menu order are as in 0.2.2.
+
 ## 0.2.2 (resizable window; tested in Logic by Bryn on 2026-11-19: working)
 
 - The window is resizable: drag the corner at the bottom right. It scales from 80% to 200% of the normal size

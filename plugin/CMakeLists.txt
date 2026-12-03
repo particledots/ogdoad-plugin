@@ -35,6 +35,9 @@ set(OGDOAD_PLUGIN_SOURCES
     Source/PluginProcessor.cpp
     Source/PluginEditor.h
     Source/PluginEditor.cpp
+    Source/Controls.h
+    Source/Controls.cpp
+    Source/Style.h
 )
 
 target_sources(Ogdoad PRIVATE ${OGDOAD_PLUGIN_SOURCES})
@@ -48,6 +51,7 @@ target_compile_definitions(Ogdoad PUBLIC
 target_link_libraries(Ogdoad
     PRIVATE
         ogdoad_engine
+        OgdoadFonts
         juce::juce_audio_processors
         juce::juce_gui_basics
     PUBLIC
@@ -70,6 +74,6 @@ if(OGDOAD_BUILD_PREVIEW)
         JUCE_USE_CURL=0
     )
     target_link_libraries(OgdoadPreview
-        PRIVATE ogdoad_engine juce::juce_audio_processors juce::juce_gui_basics
+        PRIVATE ogdoad_engine OgdoadFonts juce::juce_audio_processors juce::juce_gui_basics
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()
