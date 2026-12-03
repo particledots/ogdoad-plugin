@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.3 (gold sections look; built, waiting for a test in Logic)
+## 0.2.3 (gold sections look; tested in Logic by Bryn on 2026-12-02: working)
 
 - Restyled panel only: black panel, gold hairline frames with their titles set into the line, flow lines showing how the
   parts connect, cream knob caps in gold range arcs, Marcellus title between two ornament lines, spaced capitals.

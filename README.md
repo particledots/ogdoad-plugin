@@ -5,9 +5,15 @@ the bottom, plus sixteen more outputs worked out from them (Ogdoad Ex), all sent
 feel of an eight-LFO Eurorack module and its expander. All code is our own; it is not a port or copy of anything, and
 it is not affiliated with any module maker.
 
-Status: **version 0.2.2 (resizable window, with the brighter lights and Lights | Waves button of 0.2.1) tested in Logic by Bryn on
-2026-11-19 and working.** Version 0.2.0 (milestone 2: Ogdoad Ex) was tested in Logic on both Macs on 2026-11-19 and works.
-Versions 0.2.1 and 0.2.2 change only the window, not one MIDI message.
+Status: **version 0.2.3 (the gold sections look) tested in Logic on the Intel Mac by Bryn on 2026-12-02 and working.**
+Version 0.2.0 (milestone 2: Ogdoad Ex) was tested in Logic on both Macs on 2026-11-19 and works. Versions 0.2.1 to 0.2.3
+change only the window, not one MIDI message.
+
+**The panel (0.2.3):** black panel with gold hairline frames (titles set into the line), flow lines showing how the parts
+connect, cream knob caps in gold range arcs, amber (up) and blue (down) lights, Marcellus title and Space Grotesk text.
+Sections: Eight LFOs, Speed, Ogdoad Ex (Fold, Max/Min, Steps, Trig chain), MIDI out. Normal size 780 x 526; resizable
+from 80% to 200%. The fixed artwork is drawn once and only the live parts redraw 30 times a second. Fonts are under the
+SIL Open Font License (`plugin/Fonts/`).
 
 - **Rate** moves all eight together. At the centre LFO 1 runs at about 4.9 Hz and LFO 8 at one cycle in 19 s; each LFO
   is about 1.9 times slower than the one above, in uneven steps so they never lock together. Fully clockwise LFO 1 runs
